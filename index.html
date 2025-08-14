@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Espresso Jump</title>
+<style>
+  :root{ --espresso:#2b1d17; --crema:#f5deb3; --caramel:#c07a3f; }
+  *{box-sizing:border-box}
+  body{ margin:0; background:var(--crema); font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; overflow:hidden; text-align:center; }
+
+  #startScreen{ min-height:100vh; display:grid; place-items:center; padding:16px }
+  .card{ background:rgba(255,255,255,.65); border-radius:16px; padding:18px 20px; width:min(820px,94vw); box-shadow:0 12px 40px rgba(0,0,0,.12); }
+  .title{margin:0 0 6px; font-size:28px; color:var(--espresso)}
+  .subtitle{margin:0 0 12px; color:#5a463d; font-size:14px}
+  .row{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; align-items:center; }
+  .preview{ width:72px; height:72px; border-radius:50%; object-fit:cover; background:#fff; border:3px solid #d9c2a6; box-shadow:0 0 0 6px rgba(217,194,166,.25) }
+  .name-input{ padding:10px 12px; border-radius:10px; border:1px solid #d3c1a9; background:#fff; font-size:16px; min-width:220px; }
+  button{ padding:10px 18px; font-size:16px; cursor:pointer; border-radius:10px; border:0; color:#fff; background:linear-gradient(180deg,#c98543,#8b5e3c); box-shadow:0 6px 18px rgba(139,94,60,.35); }
+
+  #gameScreen{ display:none; padding-bottom:82px }
+  canvas{ display:block; margin:0 auto; width:min(600px, calc(100vw - 24px)); background:transparent; }
+
+  #leaderboardPanel{
+    position:fixed; top:0; right:0; width:340px; height:100vh;
+    background:rgba(255,255,255,.72); backdrop-filter:blur(6px);
+    border-left:1px solid rgba(0,0,0,.08); box-shadow:-8px 0 24px rgba(0,0,0,.08);
+    display:flex; flex-direction:column; padding:14px 12px; gap:10px; z-index:20;
+  }
+  #leaderboardPanel h3{ margin:2px 0 6px; color:var(--espresso) }
+  .lb-actions{ display:flex; gap:8px; justify-content:flex-end; }
+  .btn-clear{ padding:6px 10px; font-size:12px; border-radius:8px; border:0; color:#fff; background:linear-gradient(180deg,#7e3e2a,#4b2418); box-shadow:0 4px 12px rgba(75,36,24,.25); cursor:pointer; }
+  .lb-table-wrap{ overflow:auto; border-radius:10px; border:1px solid #e6d6bf; background:#fff; }
+  table.lb{ width:100%; border-collapse:collapse; font-size:13px; color:#3e2e25; }
+  table.lb thead th{ position:sticky; top:0; background:#f4e5ca; color:#3e2e25; text-align:left; padding:8px 10px; border-bottom:1px solid #e6d6bf; font-weight:600; }
+  table.lb tbody td{ padding:8px 10px; border-bottom:1px solid #f0e6d6; }
+  table.lb tbody tr:nth-child(even){ background:#faf5eb; }
+  .muted{ color:#6b564c; font-size:12px; }
+
+  #lbFab{ position:fixed; right:16px; bottom:16px; z-index:50; display:none; border-radius:999px; padding:12px 16px; font-weight:600; background:linear-gradient(180deg,#6f4e37,#4b3621); color:#fff; border:0; box-shadow:0 10px 24px rgba(0,0,0,.25); }
+  @media (max-width: 980px){
+    #leaderboardPanel{ display:none }
+    #lbFab{ display:inline-flex; align-items:center; gap:8px; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 12px; bottom: auto; font-size:14px; padding:8px 12px; border-radius:999px; }
+  }
+
+  #lbModal{ position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; z-index:60; align-items:center; justify-content:center; padding:18px; }
+  #lbModal .sheet{ width:min(640px, 94vw); max-height:86vh; overflow:auto; background:#fff; border-radius:14px; padding:12px; box-shadow:0 20px 60px rgba(0,0,0,.35); }
+  #lbModal .sheet h3{ margin:0 0 8px; color:#2b1d17 }
+  #lbModal .close{ float:right; border:0; background:#eee; border-radius:8px; padding:6px 10px; cursor:pointer }
+
+  #touchControls{ position:fixed; left:0; right:0; bottom:0; height:72px; z-index:45; display:flex; gap:12px; justify-content:center; align-items:center; padding:10px 12px; background:linear-gradient(180deg, rgba(255,255,255,.0), rgba(0,0,0,.06)); }
+  .touch-btn{ width:min(180px, 42vw); height:52px; border-radius:16px; border:0; background:rgba(75,54,33,.85); color:#fff; font-size:22px; font-weight:700; display:flex; align-items:center; justify-content:center; box-shadow:0 10px 24px rgba(0,0,0,.25); user-select:none; -webkit-user-select:none; touch-action:none; }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <div class="card">
+    <h1 class="title">☕ Espresso Jump</h1>
+    <p class="subtitle">Enter your name, keep the default EspressoSys avatar or upload your own — then press Start!</p>
+    <div class="row" style="margin-bottom:10px">
+      <input id="playerName" class="name-input" type="text" maxlength="18" placeholder="Your name" />
+    </div>
+    <div class="row">
+      <img id="avatarPreview" class="preview" alt="Avatar preview">
+      <label>
+        <input id="avatarInput" type="file" accept="image/*" style="display:none">
+        <button type="button" id="uploadBtn">Upload Avatar</button>
+      </label>
+      <button type="button" id="resetBtn" title="Use default">Use Default</button>
+      <button id="startBtn">Start Game</button>
+    </div>
+    <div class="subtitle">Controls: <b>←</b>/<b>→</b> move • <b>SPACE</b> restart after Game Over.</div>
+  </div>
+</div>
+
+<div id="gameScreen">
+  <canvas id="gameCanvas"></canvas>
+</div>
+
+<div id="touchControls" aria-hidden="true">
+  <button class="touch-btn" id="btnLeft">◀</button>
+  <button class="touch-btn" id="btnRight">▶</button>
+</div>
+
+<aside id="leaderboardPanel" aria-label="Leaderboard">
+  <h3>Leaderboard (Top-50)</h3>
+  <div class="lb-actions"><button class="btn-clear" id="clearLbBtn">Clear leaderboard</button></div>
+  <div class="lb-table-wrap">
+    <table class="lb" id="lbTable">
+      <thead><tr><th style="width:44px">#</th><th>Name</th><th style="width:70px">Score</th><th style="width:120px">Date/Time</th></tr></thead>
+      <tbody id="lbBody"></tbody>
+    </table>
+  </div>
+  <div id="lbEmpty" class="muted">No scores yet — finish a run to add yours.</div>
+</aside>
+
+<button id="lbFab">🏆 Leaderboard</button>
+<div id="lbModal">
+  <div class="sheet">
+    <button class="close" id="lbClose">✕</button>
+    <h3>Leaderboard (Top-50)</h3>
+    <div class="lb-table-wrap">
+      <table class="lb">
+        <thead><tr><th style="width:44px">#</th><th>Name</th><th style="width:70px">Score</th><th style="width:120px">Date/Time</th></tr></thead>
+        <tbody id="lbBodyModal"></tbody>
+      </table>
+    </div>
+    <div id="lbEmptyModal" class="muted">No scores yet — finish a run to add yours.</div>
+  </div>
+</div>
+
+<script>
+/* Avatar */
+const DEFAULT_AVATAR_SVG = `<?xml version="1.0"?><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 380'><rect width='380' height='380' fill='#d69864'/><g transform='translate(190,190)'><circle r='70' fill='#ffffff'/><rect x='-170' y='-8' width='340' height='16' fill='#ffffff'/><rect x='-10' y='-150' width='20' height='70' fill='#ffffff'/><rect x='50' y='-138' width='20' height='60' transform='rotate(25 60 -108)' fill='#ffffff'/><rect x='95' y='-110' width='20' height='55' transform='rotate(45 105 -82)' fill='#ffffff'/><rect x='120' y='-70' width='20' height='50' transform='rotate(65 130 -45)' fill='#ffffff'/><rect x='130' y='-20' width='20' height='50' transform='rotate(85 140 5)' fill='#ffffff'/><rect x='-70' y='-138' width='20' height='60' transform='rotate(-25 -60 -108)' fill='#ffffff'/><rect x='-115' y='-110' width='20' height='55' transform='rotate(-45 -105 -82)' fill='#ffffff'/><rect x='-140' y='-70' width='20' height='50' transform='rotate(-65 -130 -45)' fill='#ffffff'/><rect x='-150' y='-20' width='20' height='50' transform='rotate(-85 -140 5)' fill='#ffffff'/><rect x='-10' y='80' width='20' height='70' fill='#ffffff'/><rect x='50' y='65' width='20' height='60' transform='rotate(-25 60 95)' fill='#ffffff'/><rect x='95' y='40' width='20' height='55' transform='rotate(-45 105 68)' fill='#ffffff'/><rect x='-70' y='65' width='20' height='60' transform='rotate(25 -60 95)' fill='#ffffff'/><rect x='-115' y='40' width='20' height='55' transform='rotate(45 -105 68)' fill='#ffffff'/></g></svg>`;
+const DEFAULT_AVATAR_URL = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(DEFAULT_AVATAR_SVG);
+let avatarImg = new Image(); avatarImg.src = DEFAULT_AVATAR_URL;
+const avatarPreview = document.getElementById('avatarPreview'); avatarPreview.src = DEFAULT_AVATAR_URL;
+document.getElementById('uploadBtn').onclick = () => document.getElementById('avatarInput').click();
+document.getElementById('resetBtn').onclick = () => { avatarImg = new Image(); avatarImg.src = DEFAULT_AVATAR_URL; avatarPreview.src = DEFAULT_AVATAR_URL; };
+document.getElementById('avatarInput').addEventListener('change', (e) => { const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=()=>{ avatarImg=new Image(); avatarImg.src=r.result; avatarPreview.src=r.result; }; r.readAsDataURL(f); });
+
+/* Leaderboard */
+const LB_KEY="espresso_leaderboard_top50";
+const lbBody=document.getElementById('lbBody'), lbEmpty=document.getElementById('lbEmpty');
+const lbBodyModal=document.getElementById('lbBodyModal'), lbEmptyModal=document.getElementById('lbEmptyModal');
+document.getElementById('clearLbBtn').addEventListener('click',()=>{ if(confirm("Clear all saved leaderboard entries?")){ localStorage.setItem(LB_KEY,"[]"); renderLB(); }});
+document.getElementById('lbFab').addEventListener('click',()=>document.getElementById('lbModal').style.display='flex');
+document.getElementById('lbClose').addEventListener('click',()=>document.getElementById('lbModal').style.display='none');
+function loadLB(){ try{ return JSON.parse(localStorage.getItem(LB_KEY)||"[]"); }catch{ return []; } }
+function storeLB(a){ localStorage.setItem(LB_KEY, JSON.stringify(a)); }
+function fmtDate(ts){ const d=new Date(ts),p=n=>String(n).padStart(2,"0"); return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function renderLB(){
+  const arr = loadLB().sort((a,b)=>b.score-a.score).slice(0,50);
+  const fill = (tbody, empty)=>{ tbody.innerHTML=""; if(!arr.length){ empty.style.display="block"; return; } empty.style.display="none";
+    arr.forEach((it,i)=>{ const esc=s=>String(s||"").replace(/[<>&]/g,ch=>({ '<':'&lt;','>':'&gt;','&':'&amp;' }[ch])); const tr=document.createElement("tr");
+      tr.innerHTML=`<td>${i+1}</td><td>${esc(it.name||"Anonymous")}</td><td>${it.score}</td><td>${fmtDate(it.ts)}</td>`; tbody.appendChild(tr); });
+  };
+  fill(lbBody,lbEmpty); fill(lbBodyModal,lbEmptyModal);
+}
+renderLB();
+
+/* Start */
+document.getElementById('startBtn').addEventListener('click', () => {
+  const name = document.getElementById('playerName').value.trim();
+  window._playerName = name || "Anonymous";
+  document.getElementById('startScreen').style.display='none';
+  document.getElementById('gameScreen').style.display='block';
+  startGame();
+});
+
+function startGame(){
+  const canvas=document.getElementById('gameCanvas');
+  const ctx=canvas.getContext('2d');
+
+  const DEV_MEM=(navigator.deviceMemory||4);
+  let LOW=(DEV_MEM<=2)||(window.innerWidth<420);
+  let frameCount=0, lowSwitchArmed=LOW?false:true;
+
+  function fitCanvas(){
+    const cssW=Math.min(600, Math.max(300, Math.floor(window.innerWidth-24)));
+    canvas.width=cssW; canvas.height=window.innerHeight;
+  }
+  window.addEventListener('resize',fitCanvas,{passive:true}); fitCanvas();
+
+  const GAME_W=()=>canvas.width;
+  const PLAY_W=()=>Math.max(260, Math.floor(canvas.width*0.68));
+  const SIDE_W=()=>Math.floor((GAME_W()-PLAY_W())/2);
+
+  const gravity=0.3, jumpPower=-9;
+  const springMultiplier=LOW?1.6:1.7;
+  const GAP=74, P_H=10;
+
+  const MIN_AMP=LOW?24:30, MAX_AMP=LOW?70:90, MIN_OMEGA=0.6, MAX_OMEGA=LOW?1.1:1.4;
+  const MOVING_FRACTION=LOW?0.08:0.15;
+  const SPRING_CHANCE=LOW?0.06:0.12;
+
+  // ---- NEW: dynamic platform width ----
+  let lastLandedRank=0;
+  const basePlatformW = () => (canvas.width < 420 ? 56 : 86);
+  const platformW = () => {
+    const base=basePlatformW();
+    const shrink=Math.min(20, Math.floor(lastLandedRank/40)); // harder with height
+    const jitter=(Math.random()*10)-5;                       // small variance
+    return Math.max(44, Math.round(base - shrink + jitter));
+  };
+
+  let player={ x:SIDE_W()+PLAY_W()/2-25, y:canvas.height-140, w:50, h:50, dy:0 };
+  let scroll=0, baseY=player.y+player.h, yFromRow=row=>baseY-row*GAP+scroll;
+  let platforms=[], topRow=0, gameOver=false;
+  let score=0, bestScore=+(localStorage.getItem("espresso_best")||0);
+
+  const t0=performance.now(); let paused=false;
+  document.addEventListener('visibilitychange',()=>{ paused=document.hidden; });
+
+  function drawBackground(){
+    const g=ctx.createLinearGradient(0,0,0,canvas.height);
+    g.addColorStop(0,"#f6e6c8"); g.addColorStop(0.55,"#f5deb3"); g.addColorStop(1,"#e0c08d");
+    ctx.fillStyle=g; ctx.fillRect(0,0,canvas.width,canvas.height);
+    if(!LOW){ ctx.save(); ctx.globalAlpha=0.06; ctx.fillStyle="#5c473d"; const stripeW=canvas.width<460?22:18;
+      for(let x=-canvas.height; x<canvas.width+canvas.height; x+=stripeW){
+        ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x+10,0); ctx.lineTo(x+canvas.height+10,canvas.height); ctx.lineTo(x+canvas.height,canvas.height); ctx.closePath(); ctx.fill();
+      } ctx.restore();
+    }
+    const drawBean=(cx,cy,w,h,rot=0)=>{ ctx.save(); ctx.translate(cx,cy); ctx.rotate(rot); ctx.globalAlpha=LOW?0.16:0.22; ctx.fillStyle="#5a3a2a";
+      ctx.beginPath(); ctx.ellipse(0,0,w/2,h/2,0,0,Math.PI*2); ctx.fill();
+      if(!LOW){ ctx.globalAlpha=0.30; ctx.strokeStyle="#3a2418"; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(0,-h/2+2); ctx.lineTo(0,h/2-2); ctx.stroke(); }
+      ctx.restore(); };
+    const step=LOW?160:(canvas.width<460?120:84), sideW=SIDE_W();
+    for(let y=36;y<canvas.height;y+=step){ drawBean(sideW/2,y,28,18,0.25); drawBean(canvas.width - sideW/2,y+step/2,28,18,-0.25); }
+  }
+
+  function drawHud(score,best){
+    const r=12,cx=22,cy=20;
+    ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.clip(); if(avatarImg&&avatarImg.complete) ctx.drawImage(avatarImg,cx-r,cy-r,r*2,r*2); ctx.restore();
+    ctx.strokeStyle="rgba(0,0,0,0.25)"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle="#2b1d17"; ctx.font="20px Arial"; ctx.textAlign="left"; ctx.fillText(`Score: ${score}`, cx+r+10, 26);
+    ctx.textAlign="right"; ctx.fillText(`Best: ${best}`, GAME_W()-10, 26);
+  }
+  function drawPlayer(){ ctx.save(); ctx.beginPath(); ctx.arc(player.x+player.w/2, player.y+player.h/2, player.w/2, 0, Math.PI*2); ctx.clip();
+    if(avatarImg&&avatarImg.complete) ctx.drawImage(avatarImg, player.x, player.y, player.w, player.h); ctx.restore();
+    ctx.strokeStyle="rgba(0,0,0,0.25)"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(player.x+player.w/2, player.y+player.h/2, player.w/2, 0, Math.PI*2); ctx.stroke(); }
+
+  function placeXCentered(w){ return SIDE_W() + (PLAY_W() - w) / 2; }
+  function clampAmpForBounds(cx, amp, w){ const left=(cx-SIDE_W()), right=(SIDE_W()+PLAY_W())-(cx+w); return Math.max(10, Math.min(amp, left, right)); }
+
+  function createPlatforms(){
+    platforms=[]; lastLandedRank=0;
+    const rowsOnScreen=Math.ceil(canvas.height/GAP), BUFFER=18, total=rowsOnScreen+BUFFER;
+    const w0=Math.max(56, basePlatformW()); platforms.push({ row:0, x:player.x-30, w:w0, h:P_H, moving:false, type:"normal", rank:0 });
+    topRow=total;
+    const movingTarget=Math.max(1, Math.round(total*MOVING_FRACTION)); const movingSet=new Set(); while(movingSet.size<movingTarget) movingSet.add(1+Math.floor(Math.random()*total));
+    for(let i=1;i<=total;i++){
+      const moving=movingSet.has(i), type=(Math.random()<SPRING_CHANCE)?"spring":"normal"; const pw=platformW();
+      if(moving){
+        const cx=placeXCentered(pw), phase=Math.random()*Math.PI*2, omega=MIN_OMEGA+Math.random()*(MAX_OMEGA-MIN_OMEGA), amp=clampAmpForBounds(cx, MIN_AMP+Math.random()*(MAX_AMP-MIN_AMP), pw);
+        platforms.push({ row:i, x:cx, w:pw, h:P_H, moving:true, cx, amp, omega, phase, type, rank:i });
+      }else{
+        const x=SIDE_W()+Math.random()*(PLAY_W()-pw);
+        platforms.push({ row:i, x, w:pw, h:P_H, moving:false, type, rank:i });
+      }
+    }
+  }
+  createPlatforms();
+
+  function updateMovingX(p,t){ if(!p.moving)return; p.x=p.cx+p.amp*Math.sin(p.omega*t+p.phase); const minX=SIDE_W(), maxX=SIDE_W()+PLAY_W()-p.w; if(p.x<minX)p.x=minX; if(p.x>maxX)p.x=maxX; }
+
+  function update(){
+    const t=(performance.now()-t0)/1000;
+    // touch/keys
+    if(moveLeft) player.x -= (LOW?3.0:3.2);
+    if(moveRight) player.x += (LOW?3.0:3.2);
+
+    player.y+=player.dy; player.dy+=gravity;
+    for(const p of platforms){ updateMovingX(p,t); p.y=yFromRow(p.row); }
+
+    for(const p of platforms){
+      const onTop = player.x < p.x+p.w && player.x+player.w > p.x && player.y+player.h > p.y && player.y+player.h < p.y+p.h+10 && player.dy>0;
+      if(onTop){ if(p.rank>lastLandedRank){ score += (p.rank-lastLandedRank); lastLandedRank=p.rank; }
+        player.dy = (p.type==="spring") ? jumpPower*springMultiplier : jumpPower;
+      }
+    }
+
+    const mid=canvas.height/2;
+    if(player.y<mid){
+      const off=mid-player.y; player.y=mid; scroll+=off;
+      for(const p of platforms){
+        if(p.y>canvas.height){
+          p.row=++topRow; p.rank=p.row; p.type=(Math.random()<SPRING_CHANCE)?"spring":"normal";
+          const pw=platformW(); p.w=pw; // NEW width on recycle
+          if(p.moving){
+            p.cx=placeXCentered(pw); p.phase=Math.random()*Math.PI*2; p.omega=MIN_OMEGA+Math.random()*(MAX_OMEGA-MIN_OMEGA); p.amp=clampAmpForBounds(p.cx, MIN_AMP+Math.random()*(MAX_AMP-MIN_AMP), pw); p.x=p.cx;
+          }else{
+            p.x=SIDE_W()+Math.random()*(PLAY_W()-pw);
+          }
+          p.y=yFromRow(p.row);
+        }
+      }
+    }
+
+    if(player.x<SIDE_W()) player.x=SIDE_W();
+    if(player.x+player.w>SIDE_W()+PLAY_W()) player.x=SIDE_W()+PLAY_W()-player.w;
+
+    if(player.y>canvas.height){
+      gameOver=true;
+      if(score>bestScore){ bestScore=score; localStorage.setItem("espresso_best", String(bestScore)); }
+      const arr=loadLB(); arr.push({ name:(window._playerName||"Anonymous").trim().slice(0,18)||"Anonymous", score, ts:Date.now() }); storeLB(arr); renderLB();
+    }
+  }
+
+  let moveLeft=false, moveRight=false;
+  document.addEventListener('keydown',e=>{ if(!gameOver){ if(e.key==="ArrowLeft")moveLeft=true; if(e.key==="ArrowRight")moveRight=true; } else if(e.code==="Space"){ score=0; lastLandedRank=0; scroll=0; baseY=player.y+player.h; player={ x:SIDE_W()+PLAY_W()/2-25, y:canvas.height-140, w:50, h:50, dy:0 }; gameOver=false; createPlatforms(); requestAnimationFrame(loop);} });
+  document.addEventListener('keyup',e=>{ if(e.key==="ArrowLeft")moveLeft=false; if(e.key==="ArrowRight")moveRight=false; });
+  const btnL=document.getElementById('btnLeft'), btnR=document.getElementById('btnRight');
+  const press=(el,set)=>{ el.addEventListener('touchstart',e=>{e.preventDefault();set(true);},{passive:false}); el.addEventListener('touchend',e=>{e.preventDefault();set(false);},{passive:false}); el.addEventListener('touchcancel',()=>set(false)); }; press(btnL,v=>moveLeft=v); press(btnR,v=>moveRight=v);
+
+  const TARGET_FPS_LOW=40, MIN_FRAME_MS_LOW=1000/TARGET_FPS_LOW; let lastTs=performance.now();
+  function loop(ts){
+    if(paused){ requestAnimationFrame(loop); return; }
+    if(LOW){ const dt=ts-lastTs; if(dt<MIN_FRAME_MS_LOW){ requestAnimationFrame(loop); return; } lastTs=ts; if((frameCount++&1)===1){ requestAnimationFrame(loop); return; } }
+    else if(lowSwitchArmed && frameCount%60===0){ const now=performance.now(); const fps=60000/(now-(lastTs||now-1000)); if(fps && fps<38){ LOW=true; lowSwitchArmed=false; } lastTs=now; }
+
+    drawBackground(); drawHud(score,bestScore);
+    for(const p of platforms){
+      ctx.fillStyle="#4b3621"; ctx.fillRect(p.x,p.y,p.w,P_H);
+      if(p.type==="spring"){
+        if(LOW){ ctx.fillStyle="#9a9a9a"; ctx.fillRect(p.x+p.w/2-9, p.y-4, 18, 4); }
+        else{ const cx=p.x+p.w/2, top=p.y-6, h=8, w=18; ctx.strokeStyle="#c8c8c8"; ctx.lineWidth=2; ctx.beginPath();
+          for(let i=0;i<6;i++){ const t=i/5, xx=cx-w/2+w*t, yy=top+h*Math.sin(t*Math.PI*2); if(i===0)ctx.moveTo(xx,yy); else ctx.lineTo(xx,yy); }
+          ctx.stroke(); ctx.fillStyle="#9a9a9a"; ctx.fillRect(cx-w/2, top-2, w, 2);
+        }
+      }
+    }
+    drawPlayer();
+
+    if(!gameOver){ update(); requestAnimationFrame(loop); }
+    else{
+      ctx.fillStyle="rgba(0,0,0,0.55)"; ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle="#fff"; ctx.textAlign="center";
+      ctx.font="bold 32px Arial"; ctx.fillText("GAME OVER", GAME_W()/2, canvas.height/2 - 40);
+      ctx.font="20px Arial"; ctx.fillText(`Score: ${score}`, GAME_W()/2, canvas.height/2);
+      ctx.fillText(`Best: ${bestScore}`, GAME_W()/2, canvas.height/2 + 28);
+      ctx.font="16px Arial"; ctx.fillText("Press SPACE to restart", GAME_W()/2, canvas.height/2 + 60);
+    }
+  }
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
